@@ -59,19 +59,22 @@ function getReportData() {
     const summaryQuery = `SELECT COUNT(*) AS total_books, AVG(price) AS average_price from books`;
     const topBooksQuery = `SELECT * FROM books ORDER BY price DESC LIMIT 5`;
     const ratingQuery = `SELECT rating, COUNT(*) AS total FROM books GROUP BY rating`;
+    const allBooksQuery = `SELECT * FROM books`;
 
     const summary = db.prepare(summaryQuery).get();
     const topBooks = db.prepare(topBooksQuery).all();
     const ratingDistribution = db.prepare(ratingQuery).all();
+    const allBooks = db.prepare(allBooksQuery).all();
     
     return {
         ...summary,
         topBooks,
-        ratingDistribution
+        ratingDistribution,
+        allBooks
     };
 }
 
-console.log(JSON.stringify(getReportData(), null, 2));
+//console.log(JSON.stringify(getReportData(), null, 2));
 
 export {
     createTableBooks,
