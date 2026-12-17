@@ -1,8 +1,8 @@
 import express  from 'express';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { createTableReports, getReportData, saveReport, getReportById, getTodayReport } from './db.js';
+import { basename, resolve } from 'node:path';
+import { createTableReports, getReportData, saveReport, getReportById, getReportByPath, getTodayReport } from './db.js';
 import { buildReportHTML } from './templates/report.js';
 import { renderPdf } from './pdf.js';
 
@@ -11,11 +11,25 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 let pendingReportPromise = null;
 
+/** Pick a unique human-readable PDF path for the given YYYY-MM-DD date. */
+function buildReportFilePath(dateStr) {
+  const baseName = `bookstore-report-${dateStr}`;
+  let candidate = `reports/${baseName}.pdf`;
+  let suffix = 2;
+
+  while (existsSync(resolve(candidate)) || getReportByPath(candidate)) {
+    candidate = `reports/${baseName}-${suffix}.pdf`;
+    suffix += 1;
+  }
+
+  return candidate;
+}
+
 /** Query data, render PDF to disk, and persist report metadata. */
 async function generateAndSaveReport() {
   const id = randomUUID();
-  const filePath = `reports/${id}.pdf`;
   const createdAt = new Date().toISOString();
+  const filePath = buildReportFilePath(createdAt.slice(0, 10));
 
   const html = buildReportHTML(getReportData());
   await renderPdf(html, filePath);
@@ -116,6 +130,9 @@ app.get('/reports/:id/file', (req, res) => {
         error: "Report file not found"
       });
     }
+
+    const filename = basename(absPath);
+    res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
 
     return res.sendFile(absPath, (err) => {
       if (err) {

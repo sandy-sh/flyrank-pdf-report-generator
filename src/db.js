@@ -104,6 +104,10 @@ function getReportById(id) {
     return db.prepare('SELECT id, path, created_at FROM reports WHERE id = ?').get(id);
 }
 
+function getReportByPath(path) {
+    return db.prepare('SELECT id FROM reports WHERE path = ?').get(path);
+}
+
 function getTodayReport() {
     const today = new Date().toISOString().slice(0, 10);
     return db
@@ -122,6 +126,7 @@ export {
     getReportData,
     saveReport,
     getReportById,
+    getReportByPath,
     getTodayReport,
     db
 };
