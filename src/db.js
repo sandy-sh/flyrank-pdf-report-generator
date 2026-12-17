@@ -104,6 +104,15 @@ function getReportById(id) {
     return db.prepare('SELECT id, path, created_at FROM reports WHERE id = ?').get(id);
 }
 
+function getTodayReport() {
+    const today = new Date().toISOString().slice(0, 10);
+    return db
+        .prepare(
+            'SELECT id, path, created_at FROM reports WHERE substr(created_at, 1, 10) = ? ORDER BY created_at DESC LIMIT 1'
+        )
+        .get(today);
+}
+
 //console.log(JSON.stringify(getReportData(), null, 2));
 
 export {
@@ -113,5 +122,6 @@ export {
     getReportData,
     saveReport,
     getReportById,
+    getTodayReport,
     db
 };

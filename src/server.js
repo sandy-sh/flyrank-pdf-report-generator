@@ -2,13 +2,27 @@ import express  from 'express';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { createTableReports, getReportData, saveReport, getReportById } from './db.js';
+import { createTableReports, getReportData, saveReport, getReportById, getTodayReport } from './db.js';
 import { buildReportHTML } from './templates/report.js';
 import { renderPdf } from './pdf.js';
 
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+let pendingReportPromise = null;
+
+/** Query data, render PDF to disk, and persist report metadata. */
+async function generateAndSaveReport() {
+  const id = randomUUID();
+  const filePath = `reports/${id}.pdf`;
+  const createdAt = new Date().toISOString();
+
+  const html = buildReportHTML(getReportData());
+  await renderPdf(html, filePath);
+  saveReport({ id, path: filePath, createdAt });
+
+  return { id, path: filePath, createdAt };
+}
 
 app.use(express.json());
 
@@ -23,17 +37,42 @@ app.get('/health', (_req, res) => {
 
 app.post('/reports', async (req, res) => {
   try {
-    const id = randomUUID();
-    const filePath = `reports/${id}.pdf`;
-    const createdAt = new Date().toISOString();
+    const force = req.body?.force === true;
 
-    const html = buildReportHTML(getReportData());
-    await renderPdf(html, filePath);
-    saveReport({ id, path: filePath, createdAt });
+    if (!force) {
+      const existing = getTodayReport();
+      if (existing && existsSync(resolve(existing.path))) {
+        return res.status(200).json({
+          id: existing.id,
+          file: `/reports/${existing.id}/file`
+        });
+      }
 
+      // Deduplicate concurrent double-clicks while the first render is still running.
+      if (pendingReportPromise) {
+        const report = await pendingReportPromise;
+        return res.status(200).json({
+          id: report.id,
+          file: `/reports/${report.id}/file`
+        });
+      }
+
+      pendingReportPromise = generateAndSaveReport();
+      try {
+        const report = await pendingReportPromise;
+        return res.status(201).json({
+          id: report.id,
+          file: `/reports/${report.id}/file`
+        });
+      } finally {
+        pendingReportPromise = null;
+      }
+    }
+
+    const report = await generateAndSaveReport();
     return res.status(201).json({
-      id,
-      file: `/reports/${id}/file`
+      id: report.id,
+      file: `/reports/${report.id}/file`
     });
   } catch (err) {
     console.error('Failed to generate report:', err);
