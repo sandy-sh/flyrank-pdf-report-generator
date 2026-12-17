@@ -29,6 +29,18 @@ function createTableBooks() {
     db.exec(createTableSQL);
 }
 
+function createTableReports() {
+    const createTableSQL = `
+        CREATE TABLE IF NOT EXISTS reports(
+            id TEXT PRIMARY KEY,
+            path TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )
+    `;
+
+    db.exec(createTableSQL);
+}
+
 function seedTable() {
     const books = JSON.parse(readFileSync(booksPath, 'utf8'));
     const insertQuery = db.prepare(
@@ -74,11 +86,32 @@ function getReportData() {
     };
 }
 
+function saveReport ({ id, path, createdAt }) {
+    const insertQuery = db.prepare(
+        'INSERT INTO reports (id, path, created_at) VALUES (?, ?, ?)'
+    );
+
+    try {
+        insertQuery.run(id, path, createdAt);
+        console.log(`Report saved ${id}`);
+    } catch (err) {
+        console.error(err.message);
+        throw err;
+    }
+}
+
+function getReportById(id) {
+    return db.prepare('SELECT id, path, created_at FROM reports WHERE id = ?').get(id);
+}
+
 //console.log(JSON.stringify(getReportData(), null, 2));
 
 export {
     createTableBooks,
+    createTableReports,
     seedTable,
     getReportData,
+    saveReport,
+    getReportById,
     db
 };

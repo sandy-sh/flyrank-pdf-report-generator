@@ -1,4 +1,11 @@
-import express from 'express';
+import express  from 'express';
+import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { createTableReports, getReportData, saveReport, getReportById } from './db.js';
+import { buildReportHTML } from './templates/report.js';
+import { renderPdf } from './pdf.js';
+
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -6,8 +13,86 @@ const PORT = process.env.PORT || 3000;
 app.use(express.json());
 
 app.get('/health', (_req, res) => {
-  res.json({ status: 'ok' });
+  try {
+    return res.json({ status: 'ok' });
+  } catch (err) {
+    console.error('Health check failed:', err);
+    return res.status(500).json({ error: 'Health check failed' });
+  }
 });
+
+app.post('/reports', async (req, res) => {
+  try {
+    const id = randomUUID();
+    const filePath = `reports/${id}.pdf`;
+    const createdAt = new Date().toISOString();
+
+    const html = buildReportHTML(getReportData());
+    await renderPdf(html, filePath);
+    saveReport({ id, path: filePath, createdAt });
+
+    return res.status(201).json({
+      id,
+      file: `/reports/${id}/file`
+    });
+  } catch (err) {
+    console.error('Failed to generate report:', err);
+    return res.status(500).json({ error: 'Failed to generate report' });
+  }
+});
+
+app.get('/reports/:id', (req, res) => {
+  try {
+    const report = getReportById(req.params.id);
+
+    if (!report) {
+      return res.status(404).json({
+        error: "Unknown ID"
+      });
+    }
+
+    return res.json({
+      ...report,
+      file: `/reports/${report.id}/file`
+    });
+  } catch (err) {
+    console.error('Failed to fetch report:', err);
+    return res.status(500).json({ error: 'Failed to fetch report' });
+  }
+});
+
+app.get('/reports/:id/file', (req, res) => {
+  try {
+    const report = getReportById(req.params.id);
+
+    if (!report) {
+      return res.status(404).json({
+        error: "Unknown ID"
+      });
+    }
+
+    const absPath = resolve(report.path);
+    if (!existsSync(absPath)) {
+      return res.status(404).json({
+        error: "Report file not found"
+      });
+    }
+
+    return res.sendFile(absPath, (err) => {
+      if (err) {
+        console.error('Failed to send report file:', err);
+        if (!res.headersSent) {
+          res.status(500).json({ error: 'Failed to send report file' });
+        }
+      }
+    });
+  } catch (err) {
+    console.error('Failed to serve report file:', err);
+    return res.status(500).json({ error: 'Failed to serve report file' });
+  }
+});
+
+createTableReports();
 
 app.listen(PORT, () => {
   console.log(`Server listening on http://localhost:${PORT}`);
